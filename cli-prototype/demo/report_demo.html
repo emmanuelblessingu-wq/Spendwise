@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spendwise</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f7; --surface-1: #fcfcfb;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #898781;
+  --grid: #e1e0d9; --baseline: #c3c2b7; --border: rgba(11,11,11,0.10);
+  --series-1: #2a78d6; --series-dim: #b7d3f6;
+  --critical: #d03b3b; --warning: #fab219; --good: #0ca30c; --good-text: #006300;
+  --hover: rgba(11,11,11,0.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0d0d0d; --surface-1: #1a1a19;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #898781;
+    --grid: #2c2c2a; --baseline: #383835; --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5; --series-dim: #184f95; --good-text: #0ca30c;
+    --hover: rgba(255,255,255,0.05);
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--page);
+  color: var(--text-primary); min-height: 100vh; padding: 32px 24px 64px; font-size: 14px; line-height: 1.45;
+}
+.wrap { max-width: 1080px; margin: 0 auto; }
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+h1 { font-size: 22px; margin: 0; letter-spacing: -0.01em; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+.filters { display: flex; gap: 8px; align-items: center; }
+select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+.grid { display: grid; gap: 16px; }
+.tiles { grid-template-columns: repeat(4, 1fr); margin-bottom: 16px; }
+.two { grid-template-columns: 3fr 2fr; margin-bottom: 16px; }
+@media (max-width: 860px) { .tiles { grid-template-columns: repeat(2, 1fr); } .two { grid-template-columns: 1fr; } }
+.tile .label { color: var(--text-secondary); font-size: 13px; }
+.tile .value { font-size: 28px; font-weight: 600; letter-spacing: -0.02em; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+.tile .note { color: var(--text-secondary); font-size: 12.5px; }
+h2 { font-size: 15px; margin: 0 0 4px; }
+.card > .sub { margin-bottom: 14px; }
+.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+
+/* category bars */
+.bars { display: flex; flex-direction: column; gap: 2px; }
+.bar-row { display: grid; grid-template-columns: 140px 1fr 82px 92px; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 6px; cursor: default; }
+.bar-row:hover { background: var(--hover); }
+.bar-row .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track { height: 14px; }
+.fill { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+.delta { color: var(--text-secondary); font-size: 12px; }
+
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; color: var(--text-muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--baseline); }
+td { padding: 7px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th.num { text-align: right; }
+
+/* trend */
+#trend svg { display: block; width: 100%; height: 220px; overflow: visible; }
+#trend .bar { fill: var(--series-dim); }
+#trend .bar.sel { fill: var(--series-1); }
+#trend .gridline { stroke: var(--grid); stroke-width: 1; }
+#trend .base { stroke: var(--baseline); stroke-width: 1; }
+#trend text { fill: var(--text-muted); font-size: 11px; }
+#trend .hit { fill: transparent; cursor: pointer; }
+#trend .hit:hover + .bar, #trend g:hover .bar { opacity: 0.85; }
+
+/* heatmap */
+.heat td, .heat th { text-align: right; padding: 6px 8px; font-variant-numeric: tabular-nums; border-bottom: 2px solid var(--surface-1); }
+.heat td:first-child, .heat th:first-child { text-align: left; }
+.heat td.cell { border-left: 2px solid var(--surface-1); border-radius: 4px; font-size: 12.5px; }
+.heat .scroll { overflow-x: auto; }
+
+/* subscriptions */
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+.dot { width: 16px; height: 16px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: #fff; }
+.dot.critical { background: var(--critical); }
+.dot.warning { background: var(--warning); color: #0b0b0b; }
+.dot.ok { background: var(--good); }
+.flags { margin: 2px 0 0; padding-left: 16px; color: var(--text-secondary); font-size: 12.5px; }
+.muted { color: var(--text-muted); }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--hover); padding: 1px 5px; border-radius: 4px; }
+.savings { font-size: 13px; color: var(--text-secondary); margin-top: 12px; }
+
+#tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; min-width: 150px; display: none; }
+#tip .t { font-weight: 600; margin-bottom: 4px; }
+#tip .r { display: flex; justify-content: space-between; gap: 16px; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+#tip .r b { color: var(--text-primary); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Spendwise</h1>
+      <div class="sub" id="meta"></div>
+    </div>
+    <div class="filters">
+      <label class="sub" for="month">Month</label>
+      <select id="month"></select>
+    </div>
+  </header>
+
+  <div class="grid tiles" id="tiles"></div>
+
+  <div class="grid two">
+    <section class="card">
+      <h2 id="cat-title">Where your money went</h2>
+      <div class="sub">By category, compared with your average for the previous 3 months</div>
+      <div class="bars" id="cats"></div>
+    </section>
+    <section class="card">
+      <h2>Top merchants</h2>
+      <div class="sub" id="merch-sub"></div>
+      <table id="merchants"></table>
+    </section>
+  </div>
+
+  <section class="card" style="margin-bottom:16px">
+    <h2>Monthly spending</h2>
+    <div class="sub">Total spending per month (transfers and income excluded). Click a bar to view that month.</div>
+    <div id="trend"></div>
+  </section>
+
+  <section class="card heat" style="margin-bottom:16px">
+    <h2>Category by month</h2>
+    <div class="sub">Each row is shaded from its cheapest month (lightest) to its priciest (strongest), so creeping costs stand out. * = month so far.</div>
+    <div class="scroll"><table id="heat"></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Subscriptions &amp; recurring charges</h2>
+    <div class="sub">Detected from repeating charges with a steady amount and rhythm. Issues are listed first.</div>
+    <table id="subs"></table>
+    <div class="savings" id="savings"></div>
+  </section>
+</div>
+<div id="tip"></div>
+</div>
+
+<script id="data" type="application/json">{"generated": "Nov 18, 2026 12:37 PM", "refDate": "2026-11-15", "firstDate": "2026-01-01", "months": ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"], "categories": ["Housing", "Groceries", "Dining", "Shopping", "Utilities", "Gas", "Travel", "Transport", "Coffee", "Streaming", "Peer-to-peer", "Apps & Memberships", "Fitness", "Entertainment", "Health"], "byMonth": {"2026-01": {"total": 3208.75, "income": 5300.0, "n": 46, "cats": {"Housing": 1650.0, "Dining": 280.47, "Coffee": 86.93, "Transport": 24.77, "Streaming": 49.46, "Groceries": 429.06, "Fitness": 24.99, "Gas": 98.84, "Utilities": 219.65, "Shopping": 281.32, "Apps & Memberships": 25.98, "Peer-to-peer": 37.28}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 429.06, 6], ["Amazon", 152.22, 2], ["Sweetgreen New Haven", 140.05, 4], ["Target", 129.1, 1], ["Shell", 98.84, 2], ["Starbucks", 86.93, 13], ["Eversource Electric Bill Pay", 84.65, 1], ["Shake Shack", 73.42, 2], ["Xfinity", 70.0, 1], ["Verizon", 65.0, 1], ["Venmo", 37.28, 1]]}, "2026-02": {"total": 3569.35, "income": 5300.0, "n": 54, "cats": {"Housing": 1650.0, "Coffee": 76.62, "Streaming": 49.46, "Dining": 346.03, "Groceries": 681.4, "Fitness": 24.99, "Gas": 95.95, "Transport": 50.39, "Shopping": 305.32, "Utilities": 212.04, "Apps & Memberships": 25.98, "Health": 51.17}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 581.18, 7], ["Amazon", 305.32, 5], ["Joes Pizza", 133.78, 4], ["Whole Foods", 100.22, 2], ["Shell", 95.95, 2], ["Eversource Electric Bill Pay", 77.04, 1], ["Starbucks", 76.62, 13], ["Xfinity", 70.0, 1], ["Verizon", 65.0, 1], ["Uber Eats", 61.51, 2], ["Shake Shack", 61.26, 2]]}, "2026-03": {"total": 3448.66, "income": 5300.0, "n": 58, "cats": {"Housing": 1650.0, "Coffee": 88.85, "Streaming": 49.46, "Apps & Memberships": 164.98, "Groceries": 470.93, "Fitness": 24.99, "Dining": 400.04, "Transport": 74.43, "Gas": 86.05, "Utilities": 215.0, "Shopping": 176.45, "Peer-to-peer": 47.48}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 412.72, 6], ["Target", 176.45, 3], ["Amazon Prime", 139.0, 1], ["Sweetgreen New Haven", 113.89, 3], ["Starbucks", 88.85, 15], ["Shell", 86.05, 2], ["Eversource Electric Bill Pay", 80.0, 1], ["Uber Eats", 78.57, 2], ["Xfinity", 70.0, 1], ["Verizon", 65.0, 1], ["Uber", 63.87, 3]]}, "2026-04": {"total": 3639.83, "income": 5300.0, "n": 56, "cats": {"Housing": 1650.0, "Groceries": 668.63, "Dining": 167.09, "Shopping": 327.36, "Streaming": 49.46, "Coffee": 79.66, "Transport": 90.42, "Fitness": 24.99, "Gas": 66.87, "Utilities": 252.85, "Entertainment": 142.5, "Apps & Memberships": 25.98, "Health": 39.24, "Peer-to-peer": 54.78}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 473.43, 7], ["Amazon", 238.59, 4], ["Whole Foods", 195.2, 3], ["Ticketmaster Live Nation", 142.5, 1], ["Eversource Electric Bill Pay", 117.85, 1], ["Target", 88.77, 2], ["Starbucks", 79.66, 13], ["Xfinity", 70.0, 1], ["Shell", 66.87, 2], ["Verizon", 65.0, 1], ["Venmo", 54.78, 1]]}, "2026-05": {"total": 3644.82, "income": 5300.0, "n": 53, "cats": {"Housing": 1650.0, "Coffee": 63.64, "Dining": 272.77, "Groceries": 648.67, "Streaming": 49.46, "Peer-to-peer": 90.54, "Shopping": 404.11, "Fitness": 24.99, "Gas": 83.19, "Utilities": 249.17, "Apps & Memberships": 25.98, "Transport": 82.3}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 612.33, 8], ["Amazon", 251.65, 4], ["Target", 152.46, 2], ["DoorDash", 128.01, 4], ["Eversource Electric Bill Pay", 114.17, 1], ["Venmo", 90.54, 2], ["Shell", 83.19, 2], ["Xfinity", 70.0, 1], ["Verizon", 65.0, 1], ["Starbucks", 63.64, 11], ["Shake Shack", 47.12, 1]]}, "2026-06": {"total": 3038.45, "income": 5300.0, "n": 46, "cats": {"Housing": 1650.0, "Coffee": 53.57, "Dining": 314.11, "Streaming": 49.46, "Fitness": 24.99, "Groceries": 318.48, "Transport": 75.35, "Gas": 88.23, "Utilities": 224.16, "Apps & Memberships": 25.98, "Peer-to-peer": 49.14, "Shopping": 164.98}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 318.48, 4], ["Amazon", 92.84, 3], ["Eversource Electric Bill Pay", 89.16, 1], ["Joes Pizza", 88.57, 3], ["Shell", 88.23, 2], ["Target", 72.14, 2], ["Xfinity", 70.0, 1], ["Verizon", 65.0, 1], ["Uber Eats", 56.31, 2], ["Uber", 54.72, 2], ["Starbucks", 53.57, 8]]}, "2026-07": {"total": 4058.93, "income": 5300.0, "n": 50, "cats": {"Housing": 1650.0, "Groceries": 514.82, "Dining": 222.24, "Shopping": 336.08, "Streaming": 51.96, "Fitness": 24.99, "Gas": 75.65, "Utilities": 218.69, "Coffee": 54.81, "Transport": 69.31, "Travel": 814.4, "Apps & Memberships": 25.98}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Delta", 428.4, 1], ["Airbnb", 386.0, 1], ["Trader Joe's", 375.25, 6], ["Amazon", 302.51, 5], ["Mamouns Kitchen", 142.63, 5], ["Whole Foods", 139.57, 2], ["Eversource Electric Bill Pay", 83.69, 1], ["Shell", 75.65, 2], ["Xfinity", 70.0, 1], ["Verizon", 65.0, 1], ["Starbucks", 54.81, 9]]}, "2026-08": {"total": 3177.0, "income": 5300.0, "n": 50, "cats": {"Housing": 1650.0, "Groceries": 499.5, "Coffee": 75.59, "Streaming": 51.96, "Fitness": 24.99, "Gas": 85.76, "Utilities": 235.73, "Dining": 331.84, "Apps & Memberships": 25.98, "Shopping": 128.74, "Peer-to-peer": 66.91}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 446.35, 6], ["Eversource Electric Bill Pay", 100.73, 1], ["Chipotle", 93.12, 3], ["Shell", 85.76, 2], ["Amazon", 82.33, 4], ["Starbucks", 75.59, 12], ["Xfinity", 70.0, 1], ["Mamouns Kitchen", 67.41, 2], ["Venmo", 66.91, 2], ["DoorDash", 65.48, 2], ["Verizon", 65.0, 1]]}, "2026-09": {"total": 3540.4, "income": 5300.0, "n": 51, "cats": {"Housing": 1650.0, "Coffee": 50.09, "Peer-to-peer": 184.83, "Streaming": 51.96, "Groceries": 570.04, "Dining": 245.69, "Transport": 138.9, "Fitness": 24.99, "Gas": 78.56, "Utilities": 224.28, "Shopping": 238.11, "Apps & Memberships": 40.93, "Health": 42.02}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 412.35, 5], ["Venmo", 184.83, 4], ["Whole Foods", 157.69, 3], ["Amazon", 135.13, 2], ["Target", 102.98, 1], ["Lyft", 96.42, 4], ["Eversource Electric Bill Pay", 89.28, 1], ["Sweetgreen New Haven", 85.8, 2], ["DoorDash", 83.49, 3], ["Shell", 78.56, 2], ["Xfinity", 70.0, 1]]}, "2026-10": {"total": 3498.89, "income": 5300.0, "n": 53, "cats": {"Housing": 1650.0, "Dining": 360.98, "Shopping": 441.49, "Streaming": 68.95, "Groceries": 437.34, "Coffee": 55.36, "Fitness": 24.99, "Gas": 78.54, "Utilities": 230.33, "Apps & Memberships": 40.93, "Transport": 109.98}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 380.49, 6], ["Amazon", 229.71, 4], ["Target", 211.78, 2], ["Shake Shack", 139.69, 4], ["Eversource Electric Bill Pay", 95.33, 1], ["Shell", 78.54, 2], ["Xfinity", 70.0, 1], ["Lyft", 68.54, 3], ["Sweetgreen New Haven", 67.74, 2], ["Verizon", 65.0, 1], ["DoorDash", 59.66, 2]]}, "2026-11": {"total": 2645.8, "income": 5300.0, "n": 31, "cats": {"Housing": 1650.0, "Streaming": 54.96, "Coffee": 34.38, "Shopping": 198.58, "Groceries": 297.26, "Dining": 164.58, "Fitness": 24.99, "Transport": 26.46, "Gas": 46.57, "Utilities": 125.03, "Apps & Memberships": 22.99}, "merchants": [["Rent Payment Parkview Apts", 1650.0, 1], ["Trader Joe's", 297.26, 4], ["Amazon", 198.58, 5], ["Verizon", 65.0, 1], ["Eversource Electric Bill Pay", 60.03, 1], ["Shell", 46.57, 1], ["Joes Pizza", 40.22, 2], ["Starbucks", 34.38, 5], ["DoorDash", 32.09, 1], ["Sweetgreen New Haven", 32.04, 1], ["Shake Shack", 30.67, 1], ["Mamouns Kitchen", 29.56, 1]]}}, "subs": [{"merchant": "Planet Fitness", "category": "Fitness", "cadence": "monthly", "amount": 24.99, "monthly": 24.99, "yearly": 299.88, "last_date": "2026-11-05", "next_date": "2026-12-05", "first_date": "2026-01-05", "count": 11, "total_paid": 274.89, "status": "unused", "level": "critical", "flags": ["You said you don't use this - cancel it"], "is_subscription": true}, {"merchant": "Hulu", "category": "Streaming", "cadence": "monthly", "amount": 7.99, "monthly": 7.99, "yearly": 95.88, "last_date": "2026-11-12", "next_date": "2026-12-12", "first_date": "2026-01-12", "count": 11, "total_paid": 87.89, "status": "cancelled", "level": "critical", "flags": ["Charged 3x ($23.97) after you cancelled on Sep 1 - dispute it"], "is_subscription": true}, {"merchant": "Adobe", "category": "Apps & Memberships", "cadence": "monthly", "amount": 22.99, "monthly": 22.99, "yearly": 275.88, "last_date": "2026-11-14", "next_date": "2026-12-14", "first_date": "2026-01-14", "count": 11, "total_paid": 252.89, "status": "unreviewed", "level": "warning", "flags": ["Not reviewed yet - still using it?"], "is_subscription": true}, {"merchant": "Netflix", "category": "Streaming", "cadence": "monthly", "amount": 17.99, "monthly": 17.99, "yearly": 215.88, "last_date": "2026-11-03", "next_date": "2026-12-03", "first_date": "2026-01-03", "count": 11, "total_paid": 182.89, "status": "unreviewed", "level": "warning", "flags": ["Price went up $15.49 -> $17.99 (Jul 2026)", "Not reviewed yet - still using it?", "You pay for 4 streaming services ($60.96/mo) - rotate them?"], "is_subscription": true}, {"merchant": "Max", "category": "Streaming", "cadence": "monthly", "amount": 16.99, "monthly": 16.99, "yearly": 203.88, "last_date": "2026-11-02", "next_date": "2026-12-02", "first_date": "2026-10-02", "count": 2, "total_paid": 33.98, "status": "unreviewed", "level": "warning", "flags": ["New recurring charge - a free trial that converted?", "Not reviewed yet - still using it?", "You pay for 4 streaming services ($60.96/mo) - rotate them?"], "is_subscription": true}, {"merchant": "Audible", "category": "Apps & Memberships", "cadence": "monthly", "amount": 14.95, "monthly": 14.95, "yearly": 179.4, "last_date": "2026-10-16", "next_date": "2026-11-15", "first_date": "2026-09-16", "count": 2, "total_paid": 29.9, "status": "unreviewed", "level": "warning", "flags": ["Not reviewed yet - still using it?"], "is_subscription": true}, {"merchant": "Disney+", "category": "Streaming", "cadence": "monthly", "amount": 13.99, "monthly": 13.99, "yearly": 167.88, "last_date": "2026-10-21", "next_date": "2026-11-20", "first_date": "2026-01-21", "count": 10, "total_paid": 139.9, "status": "unreviewed", "level": "warning", "flags": ["Not reviewed yet - still using it?", "You pay for 4 streaming services ($60.96/mo) - rotate them?"], "is_subscription": true}, {"merchant": "Apple (iCloud/App Store)", "category": "Apps & Memberships", "cadence": "monthly", "amount": 2.99, "monthly": 2.99, "yearly": 35.88, "last_date": "2026-10-27", "next_date": "2026-11-26", "first_date": "2026-01-27", "count": 10, "total_paid": 29.9, "status": "unreviewed", "level": "warning", "flags": ["Not reviewed yet - still using it?"], "is_subscription": true}, {"merchant": "Spotify", "category": "Streaming", "cadence": "monthly", "amount": 11.99, "monthly": 11.99, "yearly": 143.88, "last_date": "2026-11-09", "next_date": "2026-12-09", "first_date": "2026-01-09", "count": 11, "total_paid": 131.89, "status": "used", "level": "ok", "flags": ["You pay for 4 streaming services ($60.96/mo) - rotate them?"], "is_subscription": true}, {"merchant": "Rent Payment Parkview Apts", "category": "Housing", "cadence": "monthly", "amount": 1650.0, "monthly": 1650.0, "yearly": 19800.0, "last_date": "2026-11-01", "next_date": "2026-12-01", "first_date": "2026-01-01", "count": 11, "total_paid": 18150.0, "status": "unreviewed", "level": "ok", "flags": [], "is_subscription": false}, {"merchant": "Xfinity", "category": "Utilities", "cadence": "monthly", "amount": 70.0, "monthly": 70.0, "yearly": 840.0, "last_date": "2026-10-18", "next_date": "2026-11-17", "first_date": "2026-01-18", "count": 10, "total_paid": 700.0, "status": "essential", "level": "ok", "flags": [], "is_subscription": false}, {"merchant": "Verizon", "category": "Utilities", "cadence": "monthly", "amount": 65.0, "monthly": 65.0, "yearly": 780.0, "last_date": "2026-11-12", "next_date": "2026-12-12", "first_date": "2026-01-12", "count": 11, "total_paid": 715.0, "status": "essential", "level": "ok", "flags": [], "is_subscription": false}], "txCount": 580, "accounts": ["demo_checking", "demo_creditcard"]}</script>
+<script>
+const D = JSON.parse(document.getElementById('data').textContent);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money = (v, d = 0) => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const mLabel = (m, long) => { const [y, mo] = m.split('-').map(Number); return long ? new Date(y, mo-1, 1).toLocaleString('en-US', {month: 'long', year: 'numeric'}) : MN[mo-1] + (mo === 1 ? " '" + String(y).slice(2) : ''); };
+const fmtDate = s => { const d = new Date(s + 'T00:00'); return d.toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'}); };
+const lastMonth = D.months[D.months.length - 1];
+const partial = m => m === lastMonth;
+
+// tooltip
+const tip = $('tip');
+function showTip(e, html) { tip.innerHTML = html; tip.style.display = 'block'; moveTip(e); }
+function moveTip(e) {
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 14;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+function bindTip(el, fn) { el.addEventListener('mouseenter', e => showTip(e, fn())); el.addEventListener('mousemove', moveTip); el.addEventListener('mouseleave', hideTip); }
+const row = (k, v) => `<div class="r"><span>${esc(k)}</span><b>${v}</b></div>`;
+
+function prevMonths(m, n) { const i = D.months.indexOf(m); return D.months.slice(Math.max(0, i - n), i); }
+
+$('meta').textContent = `${D.txCount.toLocaleString()} transactions · ${fmtDate(D.firstDate)} – ${fmtDate(D.refDate)}` + (D.accounts.length ? ` · ${D.accounts.join(', ')}` : '') + ` · updated ${D.generated}`;
+const sel = $('month');
+[...D.months].reverse().forEach(m => sel.add(new Option(mLabel(m, true) + (partial(m) ? ' (so far)' : ''), m)));
+sel.addEventListener('change', () => render(sel.value));
+
+const subs = D.subs;
+const subMonthly = subs.filter(s => s.is_subscription).reduce((a, s) => a + s.monthly, 0);
+const billMonthly = subs.filter(s => !s.is_subscription).reduce((a, s) => a + s.monthly, 0);
+const wasted = subs.filter(s => s.level === 'critical');
+const wastedYear = wasted.reduce((a, s) => a + s.yearly, 0);
+
+function render(m) {
+  const cur = D.byMonth[m], prev = prevMonths(m, 3).map(p => D.byMonth[p]);
+  const avg = prev.length ? prev.reduce((a, p) => a + p.total, 0) / prev.length : null;
+  const cats = Object.entries(cur.cats).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  const top = cats[0];
+
+  // tiles
+  let delta = '';
+  if (avg) { const d = cur.total - avg; delta = `${d >= 0 ? '▲' : '▼'} ${money(Math.abs(d))} vs 3-month avg (${money(avg)})`; }
+  const tiles = [
+    ['Spent in ' + mLabel(m, true).split(' ')[0] + (partial(m) ? ' so far' : ''), money(cur.total), delta || `${cur.n} transactions`],
+    ['Biggest category', top ? esc(top[0]) : '–', top ? `${money(top[1])} · ${Math.round(100 * top[1] / cur.total)}% of spending` : ''],
+    ['Subscriptions', money(subMonthly) + '<span class="sub" style="font-size:14px;font-weight:400"> /mo</span>', `${money(subMonthly * 12)} a year · plus ${money(billMonthly)}/mo in bills`],
+    ['You could save', money(wastedYear) + '<span class="sub" style="font-size:14px;font-weight:400"> /yr</span>', wasted.length ? `by cancelling ${wasted.length} unused or wrongly-billed charge${wasted.length > 1 ? 's' : ''}` : 'Mark unused subscriptions with <code>review</code>'],
+  ];
+  $('tiles').innerHTML = tiles.map(([l, v, n]) => `<div class="card tile"><div class="label">${l}</div><div class="value">${v}</div><div class="note">${n}</div></div>`).join('');
+
+  // category bars
+  $('cat-title').textContent = `Where your money went in ${mLabel(m, true)}`;
+  const max = top ? top[1] : 1;
+  $('cats').innerHTML = cats.map(([c, v]) => {
+    const pa = prev.length ? prev.reduce((a, p) => a + (p.cats[c] || 0), 0) / prev.length : null;
+    const d = pa === null ? '' : (Math.abs(v - pa) < 1 ? 'same as avg' : `${v > pa ? '▲' : '▼'} ${money(Math.abs(v - pa))}`);
+    return `<div class="bar-row" data-c="${esc(c)}"><div class="name">${esc(c)}</div><div class="track"><div class="fill" style="width:${(100 * v / max).toFixed(1)}%"></div></div><div class="num">${money(v)}</div><div class="num delta">${d}</div></div>`;
+  }).join('') || '<div class="muted">No spending this month.</div>';
+  $('cats').querySelectorAll('.bar-row').forEach(el => {
+    const c = el.dataset.c, v = cur.cats[c];
+    bindTip(el, () => {
+      const hist = prevMonths(m, 3).map(p => row(mLabel(p, true), money(D.byMonth[p].cats[c] || 0))).join('');
+      return `<div class="t">${esc(c)}</div>${row(mLabel(m, true), money(v, 2))}${row('Share of month', Math.round(100 * v / cur.total) + '%')}${hist}`;
+    });
+  });
+
+  // merchants
+  $('merch-sub').textContent = `Where most of ${mLabel(m, true)}'s money went`;
+  $('merchants').innerHTML = '<tr><th>Merchant</th><th class="num">Visits</th><th class="num">Total</th></tr>' +
+    cur.merchants.slice(0, 10).map(([n, a, c]) => `<tr><td>${esc(n)}</td><td class="num muted">${c}</td><td class="num">${money(a, 2)}</td></tr>`).join('');
+
+  renderTrend(m);
+  renderHeat(m);
+}
+
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v || 1))); for (const s of [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10]) if (s * p >= v) return s * p; return 10 * p; }
+
+function renderTrend(m) {
+  const box = $('trend'), W = box.clientWidth || 900, H = 220, padL = 52, padB = 24, padT = 8;
+  const i = D.months.indexOf(m);
+  const ms = D.months.slice(Math.max(0, Math.min(i - 11, D.months.length - 12)), Math.max(i + 1, Math.min(12, D.months.length)));
+  const vals = ms.map(x => D.byMonth[x].total), top = niceMax(Math.max(...vals));
+  const plotW = W - padL, plotH = H - padB - padT, slot = plotW / ms.length, bw = Math.min(56, slot - 6);
+  const y = v => padT + plotH - plotH * Math.max(0, v) / top;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Monthly spending bar chart">`;
+  for (let k = 0; k <= 4; k++) { const v = top * k / 4, yy = y(v);
+    svg += `<line class="${k ? 'gridline' : 'base'}" x1="${padL}" x2="${W}" y1="${yy}" y2="${yy}"/><text x="${padL - 8}" y="${yy + 4}" text-anchor="end">${money(v)}</text>`; }
+  ms.forEach((x, k) => {
+    const v = Math.max(0, D.byMonth[x].total), cx = padL + slot * k + slot / 2, yy = y(v), h = padT + plotH - yy, r = Math.min(4, h);
+    const path = `M${cx - bw/2},${padT + plotH} V${yy + r} Q${cx - bw/2},${yy} ${cx - bw/2 + r},${yy} H${cx + bw/2 - r} Q${cx + bw/2},${yy} ${cx + bw/2},${yy + r} V${padT + plotH} Z`;
+    svg += `<g data-m="${x}"><rect class="hit" x="${cx - slot/2}" y="${padT}" width="${slot}" height="${plotH}"/><path class="bar${x === m ? ' sel' : ''}" d="${path}" pointer-events="none"/><text x="${cx}" y="${H - 6}" text-anchor="middle">${mLabel(x)}</text></g>`;
+  });
+  box.innerHTML = svg + '</svg>';
+  box.querySelectorAll('g[data-m]').forEach(g => {
+    const x = g.dataset.m, b = D.byMonth[x];
+    bindTip(g, () => {
+      const tc = Object.entries(b.cats).sort((a, c) => c[1] - a[1]).slice(0, 3).map(([c, v]) => row(c, money(v))).join('');
+      return `<div class="t">${mLabel(x, true)}${partial(x) ? ' (so far)' : ''}</div>${row('Total spent', money(b.total, 2))}${b.income ? row('Income', money(b.income)) : ''}${tc}`;
+    });
+    g.addEventListener('click', () => { sel.value = x; hideTip(); render(x); });
+  });
+}
+
+const RAMP_LIGHT = ['#cde2fb','#b7d3f6','#9ec5f4','#86b6ef','#6da7ec','#5598e7','#3987e5','#2a78d6','#256abf','#1c5cab','#184f95','#104281','#0d366b'];
+const forced = new URLSearchParams(location.search).get('theme');
+if (forced) document.documentElement.dataset.theme = forced;
+const dark = () => forced ? forced === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+function renderHeat(m) {
+  const i = D.months.indexOf(m), ms = D.months.slice(Math.max(0, i - 5), i + 1);
+  const cats = D.categories.filter(c => ms.some(x => (D.byMonth[x].cats[c] || 0) > 0));
+  const ramp = dark() ? [...RAMP_LIGHT].reverse() : RAMP_LIGHT;
+  let h = '<tr><th>Category</th>' + ms.map(x => `<th>${mLabel(x, true).replace(/ \d+$/, '')}${partial(x) ? '*' : ''}</th>`).join('') + '<th>6-mo avg</th></tr>';
+  cats.forEach(c => {
+    const vs = ms.map(x => D.byMonth[x].cats[c] || 0), pos = vs.filter(v => v > 0);
+    const max = Math.max(...pos), min = Math.min(...pos), flat = max - min < 0.1 * max;
+    h += `<tr><td>${esc(c)}</td>` + vs.map((v, k) => {
+      if (v <= 0) return `<td class="cell muted">–</td>`;
+      const t = flat ? 0.35 : (v - min) / (max - min), idx = 1 + Math.round(t * (ramp.length - 3));
+      const ink = dark() ? (idx < 7 ? '#ffffff' : '#0b0b0b') : (idx >= 6 ? '#ffffff' : '#0b0b0b');
+      return `<td class="cell" style="background:${ramp[idx]};color:${ink}" title="${esc(c)}, ${mLabel(ms[k], true)}: ${money(v, 2)}">${money(v)}</td>`;
+    }).join('') + `<td class="muted">${money(vs.reduce((a, b) => a + b, 0) / vs.length)}</td></tr>`;
+  });
+  $('heat').innerHTML = h;
+}
+
+function renderSubs() {
+  const label = {critical: ['✕', 'Act now'], warning: ['!', 'Check'], ok: ['✓', 'OK']};
+  const st = {unreviewed: 'not reviewed yet', used: 'you use it', unused: 'you said unused', essential: 'essential', cancelled: 'cancelled'};
+  $('subs').innerHTML = '<tr><th></th><th>Service</th><th>Billing</th><th class="num">Per month</th><th class="num">Per year</th><th>Last charge</th></tr>' +
+    subs.map(s => {
+      const [ic, lb] = label[s.level];
+      return `<tr><td><span class="badge"><span class="dot ${s.level}">${ic}</span>${lb}</span></td>
+        <td><b style="font-weight:500">${esc(s.merchant)}</b> <span class="muted">· ${esc(s.category)}${s.is_subscription || s.status !== 'unreviewed' ? ' · ' + (st[s.status] || s.status) : ' · bill'}</span>
+          ${s.flags.length ? '<ul class="flags">' + s.flags.map(f => `<li>${esc(f)}</li>`).join('') + '</ul>' : ''}</td>
+        <td>${money(s.amount, 2)} ${esc(s.cadence)}</td><td class="num">${money(s.monthly, 2)}</td><td class="num">${money(s.yearly)}</td>
+        <td class="muted">${fmtDate(s.last_date)}<br>next ~${fmtDate(s.next_date)}</td></tr>`;
+    }).join('');
+  $('savings').innerHTML = `Mark what you use by running <code>python3 spendwise.py review</code>, or one at a time with
+    <code>python3 spendwise.py mark "Netflix" unused</code> (also: <code>used</code>, <code>essential</code>, <code>cancelled</code>).
+    Your bank statement can't show whether you <i>use</i> a service, so a quick review every few months keeps this list honest.`;
+}
+
+renderSubs();
+sel.value = lastMonth;
+render(lastMonth);
+addEventListener('resize', () => renderTrend(sel.value));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => renderHeat(sel.value));
+</script>
+</body>
+</html>
